@@ -85,6 +85,13 @@ describe('dashboard API', () => {
     expect((await call('DELETE', `/api/targets/flex-admin/archives/${list[0].id}`)).status).toBe(200);
     expect((await call('DELETE', '/api/targets/flex-admin/archives/not-an-id')).status).toBe(400);
   });
+  it('imports a login session and rejects junk', async () => {
+    expect((await call('POST', '/api/targets/flex-admin/session', { state: '{"x":1}' })).status).toBe(400);
+    const r = await call('POST', '/api/targets/flex-admin/session', { state: JSON.stringify({ cookies: [{ name: 'a' }], origins: [] }) });
+    expect(r.status).toBe(200);
+    expect(fs.existsSync(path.join(root, 'auth', 'storage-state.flex-admin.json'))).toBe(true);
+    expect((await call('GET', '/api/state')).body.sites.find((x: any) => x.id === 'flex').panels[0].sessionSaved).toBe(true);
+  });
   it('rejects cross-origin writes and serves the UI', async () => {
     const r = await fetch(base + '/api/sites', { method: 'POST', headers: { origin: 'http://evil.com', 'content-type': 'application/json' }, body: '{}' });
     expect(r.status).toBe(403);

@@ -227,14 +227,19 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
     return steps;
   }
 
+  function noScreenCheck(): void {
+    if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) throw new HttpError(400, 'This server has no screen, so a login browser cannot open here. Log in on your own computer, then use “Import login session” in the panel’s Outputs tab.');
+  }
+
   function action(t: Target, a: string, b: Record<string, unknown>): void {
     const job = jobs.get(t.key);
     const running = !!job && job.exitCode === null;
     const label = (x: string) => `${t.site.name} · ${t.panel.label} — ${x}`;
     switch (a) {
-      case 'start': return startPipeline(t, planStart(t), label('Start tracking'));
+      case 'start': { const pl = planStart(t); if (pl[0].name === 'login') noScreenCheck(); return startPipeline(t, pl, label('Start tracking')); }
       case 'login':
         if (t.panel.siteType === 'public') throw new HttpError(400, 'This panel is “public” – no login needed');
+        noScreenCheck();
         return startPipeline(t, [stepArgs('login')], label('Login'));
       case 'enter':
         if (!running) throw new HttpError(409, 'Nothing is waiting for you');
@@ -499,6 +504,18 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
         }
         if (what === 'summary' && method === 'GET') return json(res, 200, summarize(t));
         if (what === 'routes' && method === 'GET') return json(res, 200, arg ? routeDetail(t, decodeURIComponent(arg)) : routesPage(t, url.searchParams));
+        if (what === 'session' && method === 'POST') {
+          const b = await readBody(req);
+          let st: any = b.state;
+          if (typeof st === 'string') { try { st = JSON.parse(st); } catch { throw new HttpError(400, 'Not valid JSON'); } }
+          if (!st || typeof st !== 'object' || !Array.isArray(st.cookies) || (st.origins !== undefined && !Array.isArray(st.origins))) throw new HttpError(400, 'Not a Playwright storage-state file (needs a "cookies" array)');
+          assertIdle(t);
+          const f = pathsOf(t).storage;
+          fs.mkdirSync(path.dirname(f), { recursive: true });
+          fs.writeFileSync(f, JSON.stringify({ cookies: st.cookies, origins: st.origins ?? [] }), { mode: 0o600 });
+          statsCache.delete(t.key);
+          return json(res, 200, { ok: true, cookies: st.cookies.length });
+        }
         if (what === 'archive' && method === 'POST') return json(res, 200, { ok: true, ...archive(t) });
         if (what === 'archives' && method === 'GET') return json(res, 200, listArchives(t));
         if (what === 'archives' && method === 'DELETE' && arg) {

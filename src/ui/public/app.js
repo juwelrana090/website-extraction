@@ -114,6 +114,7 @@ async function renderTab(p) {
       <button class="btn" data-a="extract-fresh" data-k="${p.key}">Re-extract everything</button>
       <button class="btn" data-a="inspect" data-k="${p.key}">Check connection</button>
       ${p.siteType === 'authenticated' ? `<button class="btn" data-a="clear-login" data-k="${p.key}" ${p.sessionSaved ? '' : 'disabled'}>Forget saved login</button>` : ''}
+      ${p.siteType === 'authenticated' ? `<button class="btn" data-import="${p.key}">⬆ Import login session</button>` : ''}
       <button class="btn" data-archive="${p.key}" ${o.hasData ? '' : 'disabled'}>📦 Archive current data</button>
       <button class="btn danger" data-clear="${p.key}" ${o.hasData ? '' : 'disabled'}>🗑 Delete data</button></div></div>`);
   } else if (tab === 'archives') {
@@ -172,7 +173,7 @@ function editPanel(key) {
 
 /* ---- events */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-a],[data-open],[data-tab],[data-st],[data-rid],[data-addpanel],[data-editsite],[data-delsite],[data-editpanel],[data-archive],[data-clear],[data-delarc]');
+  const t = e.target.closest('[data-a],[data-open],[data-tab],[data-st],[data-rid],[data-addpanel],[data-editsite],[data-delsite],[data-editpanel],[data-archive],[data-clear],[data-delarc],[data-import]');
   if (!t) return; const d = t.dataset;
   if (d.a) {
     let a = d.a, body = {};
@@ -184,6 +185,11 @@ document.addEventListener('click', (e) => {
   if (d.tab) { tab = d.tab; return renderDetail(); }
   if (d.st) { routeQ.status = d.st; routeQ.page = 1; return renderTab(findPanel(cur)); }
   if (d.rid) return openRoute(d.rid).catch((x) => toast(x.message, true));
+  if (d.import) {
+    modal(`<h2>Import login session</h2><p class="mut">Log in on your own computer (run this tool locally, press “Connect / Login”), then upload <code>auth/storage-state.${esc(findPanel(d.import).project)}.json</code> here. It contains your session cookies — treat it like a password.</p><input type="file" id="sf" accept=".json,application/json"><div class="foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="ssv">Import</button></div>`);
+    $('#ssv').onclick = () => run(async () => { const f = $('#sf').files[0]; if (!f) throw new Error('Choose the JSON file first'); const r = await api(`/api/targets/${d.import}/session`, 'POST', { state: await f.text() }); closeModal(); toast(`Imported ${r.cookies} cookies — press Start`); });
+    return;
+  }
   if (d.addpanel) return addPanel(d.addpanel);
   if (d.editsite) return editSite(d.editsite);
   if (d.editpanel) return editPanel(d.editpanel);
