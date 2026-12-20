@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { timingSafeEqual } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { loadConfig, loadDotEnv, parseSiteType, type ResolvedConfig } from '../config';
 import { Store, type RouteRow } from '../storage/db';
@@ -41,6 +42,9 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
   const jobs = new Map<string, Job>();
   const logs = new Map<string, { seq: number; lines: LogLine[] }>();
   const statsCache = new Map<string, { at: number; v: Stats }>();
+  const authUser = process.env.WX_UI_USER ?? '', authPass = process.env.WX_UI_PASSWORD ?? '';
+  const hosted = !!process.env.PASSENGER_APP_ENV || process.env.WX_HOSTED === '1' || (process.env.WX_UI_HOST ?? '127.0.0.1') !== '127.0.0.1';
+  const safeEq = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
   const historyFile = path.join(root, 'data', 'history.json');
 
   /* ---------- registry helpers */
@@ -381,9 +385,20 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
     const url = new URL(req.url ?? '/', 'http://x');
     const method = req.method ?? 'GET';
     try {
-      if (method !== 'GET') { // CSRF guard: only same-origin local pages may change anything
+      if (authUser && authPass) { // optional HTTP Basic auth (required when hosted publicly, e.g. behind Plesk/Passenger)
+        const m = /^Basic (.+)$/.exec(String(req.headers.authorization ?? ''));
+        const [u = '', ...rest] = m ? Buffer.from(m[1], 'base64').toString().split(':') : [];
+        if (!safeEq(u, authUser) || !safeEq(rest.join(':'), authPass)) {
+          res.writeHead(401, { 'www-authenticate': 'Basic realm="Extractor", charset="UTF-8"' });
+          return void res.end('Authentication required');
+        }
+      } else if (hosted) {
+        res.writeHead(503, { 'content-type': 'text/plain' });
+        return void res.end('Dashboard disabled: set WX_UI_USER and WX_UI_PASSWORD in the app environment to expose it publicly.');
+      }
+      if (method !== 'GET') { // CSRF guard: only same-origin pages may change anything
         const o = req.headers.origin;
-        if (o && o !== `http://127.0.0.1:${port}` && o !== `http://localhost:${port}`) throw new HttpError(403, 'forbidden');
+        if (o) { let h = ''; try { h = new URL(o).host; } catch { /* bad */ } if (h !== req.headers.host) throw new HttpError(403, 'forbidden'); }
       }
       const P = url.pathname;
       if (method === 'GET' && STATIC[P]) {
@@ -507,7 +522,7 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
 /* ------------------------------------------------------------------ main */
 if (require.main === module) {
   const { server, port, shutdown } = createDashboard(process.cwd());
-  server.listen(port, '127.0.0.1', () => {
+  server.listen(port, process.env.WX_UI_HOST ?? '127.0.0.1', () => {
     const u = `http://127.0.0.1:${port}`;
     console.log(`Dashboard running at ${u}  (Ctrl+C to quit)`);
     if (process.env.NO_OPEN !== '1') {
