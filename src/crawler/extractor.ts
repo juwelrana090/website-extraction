@@ -259,6 +259,12 @@ export class Extractor {
   // ---------------------------------------------------------------- single route
   private async processRoute(w: Worker, row: RouteRow): Promise<{ status: string; newRoutes: number; shots: number; apis: number }> {
     const { page, recorder } = w;
+    // Safety net: routes already queued (older runs / other discovery paths) must never open a logout-style URL, it kills the saved session.
+    const guard = this.safety.urlAllowed(row.url);
+    if (!guard.ok) {
+      this.store.updateRoute(row.id, { status: 'skipped', error: `auto-skipped (${guard.reason})` });
+      return { status: 'skipped', newRoutes: 0, shots: 0, apis: 0 };
+    }
     const m = this.opts.modules;
     const full = !this.opts.discoverOnly;
     const routeDir = path.join(this.cfg.abs.exportDir, 'routes', row.id);

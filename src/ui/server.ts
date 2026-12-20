@@ -136,7 +136,7 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
         zip: fs.existsSync(p.zip), zipUrl: `/files/${t.project}.zip`, hasData: fs.existsSync(p.exportDir) || fs.existsSync(p.db),
       },
       archives: archiveCount(p.archiveDir),
-      settings: { maxRoutes: t.panel.maxRoutes ?? null, maxDepth: t.panel.maxDepth ?? null, loginUrlPatterns: t.panel.loginUrlPatterns ?? [] },
+      settings: { maxRoutes: t.panel.maxRoutes ?? null, maxDepth: t.panel.maxDepth ?? null, loginUrlPatterns: t.panel.loginUrlPatterns ?? [], skipPatterns: t.panel.skipPatterns ?? [] },
     };
   }
 
@@ -328,9 +328,11 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
     for (const r of rawPaths.length ? rawPaths : ['/']) { const sp = parseStartPath(r, site.baseUrl); paths.push(sp.path); if (sp.origin) origin = sp.origin; }
     const num = (v: unknown, min: number, max: number): number | undefined => { if (v === '' || v === null || v === undefined) return undefined; const n = Number(v); if (!Number.isFinite(n)) throw new HttpError(400, 'Invalid number'); return Math.min(max, Math.max(min, Math.floor(n))); };
     const login: string[] | undefined = typeof b.loginUrlPatterns === 'string' ? b.loginUrlPatterns.split(/[\n,]+/).map((x: string) => x.trim()).filter(Boolean) : Array.isArray(b.loginUrlPatterns) ? b.loginUrlPatterns : prev?.loginUrlPatterns;
+    const skipRaw: string[] | undefined = typeof b.skipPatterns === 'string' ? b.skipPatterns.split(/[\n,]+/).map((x: string) => x.trim()).filter(Boolean) : Array.isArray(b.skipPatterns) ? b.skipPatterns : prev?.skipPatterns;
+    for (const sp of skipRaw ?? []) { try { new RegExp(sp, 'i'); } catch { throw new HttpError(400, `Invalid skip pattern: ${sp}`); } }
     const id = prev?.id ?? uniqueId(slug(label, 'panel'), existing.map((p) => p.id));
     const p: Panel = {
-      ...(prev ?? {}), id, label, siteType, startPaths: [...new Set(paths)], baseUrl: origin, loginUrlPatterns: login?.length ? login : undefined,
+      ...(prev ?? {}), id, label, siteType, startPaths: [...new Set(paths)], baseUrl: origin, loginUrlPatterns: login?.length ? login : undefined, skipPatterns: skipRaw?.length ? skipRaw : undefined,
       maxRoutes: 'maxRoutes' in b ? num(b.maxRoutes, 1, 5000) : prev?.maxRoutes, maxDepth: 'maxDepth' in b ? num(b.maxDepth, 0, 20) : prev?.maxDepth,
       createdAt: prev?.createdAt ?? new Date().toISOString(),
     };

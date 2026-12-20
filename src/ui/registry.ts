@@ -17,6 +17,8 @@ export interface Panel {
   loginUrlPatterns?: string[];
   maxRoutes?: number;
   maxDepth?: number;
+  /** user-defined URL patterns (regex or plain text, case-insensitive) that are never opened/scraped */
+  skipPatterns?: string[];
   /** legacy overrides (used to adopt data created before the dashboard had sites) */
   projectName?: string;
   databasePath?: string;
@@ -138,6 +140,7 @@ export function targetEnv(t: Target): Record<string, string> {
     WX_DATABASE: t.databasePath,
   };
   if (t.panel.loginUrlPatterns?.length) e.WX_LOGIN_URL_PATTERNS = t.panel.loginUrlPatterns.join(',');
+  if (t.panel.skipPatterns?.length) e.WX_EXCLUDE_PATTERNS = t.panel.skipPatterns.join(',');
   if (t.panel.maxRoutes) e.WX_MAX_ROUTES = String(t.panel.maxRoutes);
   if (t.panel.maxDepth !== undefined) e.WX_MAX_DEPTH = String(t.panel.maxDepth);
   return e;

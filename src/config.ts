@@ -13,7 +13,11 @@ export const DEFAULT_DENY_LABELS = [
 ];
 
 export const DEFAULT_EXCLUDE_URLS = [
-  '/(logout|signout|sign-out|log-out)(/|$|\\?)',
+  // Logout/session-ending URLs on ANY stack (php, aspx, jsp, do, action, cgi, no extension, camelCase, prefixed/suffixed...):
+  // /logout.php /Account/LogOff /user/sign_out /doLogout /auth/logout-all /signout-callback /cp/logout.do ...
+  '(log|sign)[-_ ]?(out|off)',
+  // session-ending path segments: /exit /disconnect /end-session /session/destroy /invalidate
+  '/(exit|disconnect|end[-_]?session|session/(destroy|delete|end)|invalidate|deauth(enticate)?|revoke[-_]?session)(\\.[a-z0-9]+)?(/|$|\\?|#)',
   '/(delete|remove|approve|reject|publish|finali[sz]e|submit|pay|send|destroy)(/|$|\\?)',
   '\\.(pdf|zip|rar|7z|xlsx?|docx?|pptx?|csv|exe|msi|dmg|apk|mp4|mp3|iso)(\\?|$)',
 ];
@@ -222,7 +226,7 @@ export function applyEnv(raw: any, env: NodeJS.ProcessEnv = process.env): any {
     ['WX_MAX_ROUTES', (v) => { out.crawl.maxRoutes = Number(v); }],
     ['WX_MAX_DEPTH', (v) => { out.crawl.maxDepth = Number(v); }],
     ['WX_INCLUDE_PATTERNS', (v) => { out.crawl.includePatterns = list(v); }],
-    ['WX_EXCLUDE_PATTERNS', (v) => { out.crawl.excludePatterns = list(v); }],
+    ['WX_EXCLUDE_PATTERNS', (v) => { out.crawl.excludePatterns = [...(out.crawl.excludePatterns ?? []), ...list(v)]; }],
     ['WX_DENY_LABELS', (v) => { out.interactions.denyLabelPatterns = [...(out.interactions.denyLabelPatterns ?? DEFAULT_DENY_LABELS), ...list(v)]; }],
     ['WX_DATABASE', (v) => { out.paths.database = v; }],
     ['WX_OUTPUT_ROOT', (v) => { out.paths.outputRoot = v; }],
