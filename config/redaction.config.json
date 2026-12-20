@@ -1,0 +1,15 @@
+{
+  "sensitiveKeyPatterns": [
+    "pass(word|wd)?", "pwd", "secret", "token", "authorization", "auth", "cookie", "session",
+    "api[-_]?key", "access[-_]?key", "private[-_]?key", "otp", "pin", "cvv", "cvc", "ssn",
+    "credential", "csrf", "xsrf", "signature", "nid", "passport"
+  ],
+  "sensitiveHeaders": ["authorization", "proxy-authorization", "cookie", "set-cookie", "x-csrf-token", "x-xsrf-token", "x-api-key", "x-auth-token"],
+  "valuePatterns": [
+    "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}",
+    "Bearer\\s+[A-Za-z0-9._~+/=-]{12,}"
+  ],
+  "redactEmails": false,
+  "redactCardNumbers": true,
+  "replacement": "[REDACTED]"
+}

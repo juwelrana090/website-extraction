@@ -1,0 +1,49 @@
+{
+  "projectName": "cura-ngx",
+  "baseUrl": "https://bracbank.curasoftware.com",
+  "startPaths": ["/NGX/template/20/31"],
+  "allowedOrigins": [],
+  "auth": {
+    "mode": "persistent",
+    "storageStatePath": "auth/storage-state.json",
+    "cdpUrl": "http://127.0.0.1:9222",
+    "loginUrlPatterns": ["/login", "/signin", "/sign-in", "/sso", "/account/login", "login.microsoftonline.com"],
+    "loginFormSelector": "input[type=password]",
+    "loggedInSelector": null
+  },
+  "browser": { "headless": true, "channel": "chromium", "slowMo": 0 },
+  "viewports": {
+    "desktop": { "width": 1920, "height": 1080 },
+    "tablet": { "width": 768, "height": 1024 },
+    "mobile": { "width": 390, "height": 844 }
+  },
+  "crawl": {
+    "maxDepth": 6,
+    "maxRoutes": 600,
+    "maxPerPattern": 60,
+    "navigationTimeoutMs": 45000,
+    "requestTimeoutMs": 30000,
+    "retries": 2,
+    "concurrency": 1,
+    "settleMs": 800,
+    "includePatterns": [],
+    "excludePatterns": [],
+    "probeNavigation": true,
+    "probeContentClickables": true,
+    "maxClickProbesPerRoute": 40
+  },
+  "screenshots": {
+    "enabled": true,
+    "viewports": ["desktop", "tablet", "mobile"],
+    "fullPage": true,
+    "expandScrollContainers": true,
+    "stateScreenshots": true,
+    "maskSelectors": ["input[type=password]"]
+  },
+  "interactions": { "enabled": true, "maxPerRoute": 30 },
+  "network": { "enabled": true, "maxBodyBytes": 200000, "maxSamplesPerEndpoint": 3 },
+  "assets": { "enabled": true, "maxBytes": 10485760, "allowedHosts": [] },
+  "dom": { "maxNodes": 6000, "maxDepth": 40, "tableSampleRows": 0 },
+  "export": { "includeHar": true },
+  "paths": { "outputRoot": "exports", "database": "database/extraction.sqlite", "logDir": "logs" }
+}
