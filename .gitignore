@@ -141,3 +141,7 @@ $RECYCLE.BIN/
 # ---------- Claude Code local state ----------
 .claude/settings.local.json
 .claude/tmp/
+
+# Dashboard data (sites registry, run history, archives)
+data/
+archive/

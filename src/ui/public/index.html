@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Website Extractor · Control Center</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<aside class="side">
+  <div class="brand"><span class="logo">◈</span><div><b>Extractor</b><small>Control Center</small></div></div>
+  <nav id="nav">
+    <a data-view="overview" class="on">▦ Overview</a>
+    <a data-view="sites">☰ Websites</a>
+    <a data-view="history">⏱ History</a>
+  </nav>
+  <div class="side-foot"><div id="parallel"></div><small>Read-only crawler. You log in manually; passwords are never typed or stored by the tool.</small></div>
+</aside>
+<main>
+  <header class="top">
+    <h1 id="title">Overview</h1>
+    <div class="top-actions">
+      <button class="btn" id="btnStartAll">▶ Start all</button>
+      <button class="btn ghost" id="btnStopAll">■ Stop all</button>
+      <button class="btn primary" id="btnAddSite">+ Add website</button>
+    </div>
+  </header>
+  <div id="toast"></div>
+  <section id="view"></section>
+</main>
+<div id="modal" class="modal hidden"></div>
+<div id="drawer" class="drawer hidden"></div>
+<script src="/app.js"></script>
+</body>
+</html>

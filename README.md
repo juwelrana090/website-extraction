@@ -113,3 +113,16 @@ Set what kind of site you are extracting:
 Where to set it (highest priority first): shell/`.env` (`WX_SITE_TYPE`, or per profile `WX_CUSTOMER_SITE_TYPE`) →
 the dashboard **Site type** dropdown (saved to `config/local.config.json`; disabled when an env var locks it) →
 `"siteType"` in `config/default.config.json`.
+
+## Dashboard (multi-website control center)
+
+```bash
+npm run build && npm run ui      # or: node dist/ui/server.js  (PORT=4173, NO_OPEN=1 to skip opening the browser)
+```
+
+- **Websites list** – add a website (name + URL) and one or more **panels** (e.g. *Admin*, *Customer*, *Public*). Every panel is an independent target with its own saved login, database and `exports/<site>-<panel>/` folder, so roles never mix.
+- **Connect → track** – press *Connect / Login* on a panel (a browser opens, you log in manually, then click **I'm logged in**), then *Start*. Public panels need no login.
+- **Parallel tracking** – many panels run at once (`WX_MAX_PARALLEL`, default 4). *Start all* / *Stop all* act on every panel.
+- **Live monitor** – progress bar, pages found/extracted/pending/failed, rate and ETA, live log, and a filterable, paginated page list with screenshots and page notes.
+- **History & separation** – *Archive* moves a panel's current data to `archive/<project>/<timestamp>/` so the next run starts clean; *Delete data* wipes it; archives can be deleted individually. Run history is in `data/history.json`.
+- State lives in `data/sites.json` (git-ignored, with `archive/`). The first launch imports your existing default-config project automatically.

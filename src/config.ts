@@ -232,14 +232,14 @@ export function applyEnv(raw: any, env: NodeJS.ProcessEnv = process.env): any {
 }
 
 /** Load config: default.config.json (or --config), + optional config/local.config.json override + .env/env overrides + redaction.config.json */
-export function loadConfig(configPath?: string, rootDir = process.cwd()): ResolvedConfig {
+export function loadConfig(configPath?: string, rootDir = process.cwd(), extraEnv?: Record<string, string>): ResolvedConfig {
   const file = path.resolve(rootDir, configPath ?? 'config/default.config.json');
   if (!fs.existsSync(file)) throw new Error(`Config file not found: ${file}`);
   let raw: any = readJson(file);
   const local = path.resolve(rootDir, 'config/local.config.json');
   if (!configPath && fs.existsSync(local)) raw = deepMerge(raw, readJson(local));
   loadDotEnv(rootDir);
-  raw = applyEnv(raw);
+  raw = applyEnv(raw, extraEnv ? { ...process.env, ...extraEnv } : process.env);
   const redactionFile = path.resolve(rootDir, 'config/redaction.config.json');
   if (fs.existsSync(redactionFile)) raw.redaction = deepMerge(readJson(redactionFile) as object, raw.redaction ?? {});
   return resolveConfig(raw, rootDir);
