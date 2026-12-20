@@ -259,7 +259,7 @@ export function analyze(store: Store, bundles: RouteBundle[]): Insights {
   // ---- auth style (header names only; values are never stored)
   const hasAuthHeader = all.some((r) => { const h = parseJson(r.req_headers) as Record<string, string> | undefined; return !!h && Object.keys(h).some((k) => k.toLowerCase() === 'authorization'); });
   const authStyle = hasAuthHeader
-    ? { observed: 'authorization-header', details: 'API calls carry an Authorization header (value redacted). Mobile app must obtain the token via the backend login/token endpoint – the extraction cannot see credentials.' }
+    ? { observed: 'authorization-header', details: 'API calls carry an Authorization header (value redacted). A rebuilt client must obtain the token via the backend login/token endpoint – the extraction cannot see credentials.' }
     : { observed: 'cookie-or-unknown', details: 'No Authorization header observed on API calls (likely cookie-based session, or headers were stripped). Confirm the real login/token mechanism with the backend team.' };
 
   return {

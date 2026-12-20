@@ -18,6 +18,8 @@ export const DEFAULT_EXCLUDE_URLS = [
   '(log|sign)[-_ ]?(out|off)',
   // session-ending path segments: /exit /disconnect /end-session /session/destroy /invalidate
   '/(exit|disconnect|end[-_]?session|session/(destroy|delete|end)|invalidate|deauth(enticate)?|revoke[-_]?session)(\\.[a-z0-9]+)?(/|$|\\?|#)',
+  // impersonation / switch-user links swap the saved session for another account (e.g. Plesk "Log In as Customer", /impersonate/5)
+  '/(impersonate|login[-_]?as|switch[-_]?user|su-login)(\\.[a-z0-9]+)?(/|$|\\?|#)',
   '/(delete|remove|approve|reject|publish|finali[sz]e|submit|pay|send|destroy)(/|$|\\?)',
   '\\.(pdf|zip|rar|7z|xlsx?|docx?|pptx?|csv|exe|msi|dmg|apk|mp4|mp3|iso)(\\?|$)',
 ];

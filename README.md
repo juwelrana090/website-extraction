@@ -1,8 +1,8 @@
 # website-extraction
 
 Read-only, safe-by-default extraction of an **authorized** authenticated web app (built for the CURA NGX React SPA)
-into an engineering reference for a mobile (React Native) rebuild: routes, screenshots, DOM, forms, API traffic,
-assets, observable workflows and generated mobile specifications.
+into a framework-neutral, AI-friendly engineering reference for documenting, extending or rebuilding the app: routes, screenshots, DOM, forms, API traffic,
+assets, observable workflows and generated application specifications.
 
 > Use only on systems you are authorized to access. The tool never bypasses CAPTCHA/MFA/security controls, never
 > stores or types credentials, and never clicks destructive controls.
@@ -16,7 +16,7 @@ assets, observable workflows and generated mobile specifications.
 - **DOM/forms** – `dom.json`, `dom.html`, `forms.json`, tables, headings, UI patterns. (This is *not* the React component tree or TSX source – that is not recoverable from a browser.)
 - **Network** – sanitized HAR, endpoint registry (path normalization, REST/GraphQL/auth/upload/pagination/sort/filter flags), inferred request/response schemas, redacted samples, `api-documentation.md`.
 - **Assets** – categorized, de-duplicated by SHA-256, manifest linked to routes; source-map exposure probe (status only).
-- **Mobile outputs** – `mobile-app-specification.md`, `screen-specifications/`, `component-inventory.md`, `navigation-map.md`, `api-integration-map.md`, workflows JSON.
+- **Documentation outputs** – `application-specification.md`, `screen-specifications/`, `component-inventory.md`, `navigation-map.md`, `api-integration-map.md`, workflows JSON.
 - **Export** – ZIP with predictable layout; export **aborts** if stored session secrets / JWT / Bearer values are found.
 
 ## Install
@@ -69,14 +69,14 @@ Unit tests (URL normalization, redaction, config validation, schema inference, s
 - `auth/storage-state.json` is plaintext (file mode 0600 only); delete with `clean --auth`.
 - Only what the logged-in role can reach is captured; backend rules, role differences and results of un-executed actions are **unverified**.
 - DOM ≠ React component tree/TSX; source maps are only probed, never downloaded.
-- Screen-type classification and mobile layout suggestions are heuristics – review them.
+- Screen-type classification and layout suggestions are heuristics – review them.
 - Tested against the local mock app and Playwright Chromium; the live CURA site has **not** been crawled by this build – run `login` + `discover` first and tune `crawl.*` / deny labels.
 
 ## Master blueprint, insights and "Run everything"
 
 After `report`/`export` the export root contains:
 
-- `MOBILE_APP_BLUEPRINT.md` – the single English hand-off file: routes, navigation, API client + endpoint catalog, inferred TypeScript models, dynamic-field sources, live-update behaviour, full per-screen specs, unverified items and a build order. Claims are tagged observed / inferred / unverified.
+- `APP_BLUEPRINT.md` – the single English hand-off file: routes, navigation, API client + endpoint catalog, inferred TypeScript models, dynamic-field sources, live-update behaviour, full per-screen specs, unverified items and a build order. Claims are tagged observed / inferred / unverified.
 - `blueprint.json` – the same content, machine-readable.
 - `insights.json` – detected metadata-driven forms/grids (which API returns field definitions, column→API-field mapping, dropdown lookups), plus polling/WebSocket/SSE and refetch-after-interaction findings.
 

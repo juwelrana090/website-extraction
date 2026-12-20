@@ -36,7 +36,7 @@ function responseRoot(s: Schema | undefined): Schema | undefined {
   return s;
 }
 
-export interface BlueprintInput { cfg: ResolvedConfig; store: Store; bundles: RouteBundle[]; endpoints: EndpointRecord[]; insights: Insights; gql: GraphqlOperation[]; componentMap: Record<string, { mobile: string; note: string }> }
+export interface BlueprintInput { cfg: ResolvedConfig; store: Store; bundles: RouteBundle[]; endpoints: EndpointRecord[]; insights: Insights; gql: GraphqlOperation[]; componentMap: Record<string, { component: string; note: string }> }
 
 export function buildBlueprint(inp: BlueprintInput): { markdown: string; json: object } {
   const { cfg, store, bundles, endpoints: allEndpoints, insights, gql, componentMap } = inp;
@@ -56,10 +56,10 @@ export function buildBlueprint(inp: BlueprintInput): { markdown: string; json: o
   const L: string[] = [];
   const h = (s: string) => L.push('', s, '');
 
-  L.push(`# ${cfg.projectName} – React Native Mobile App Blueprint`, '',
+  L.push(`# ${cfg.projectName} – Application Blueprint (AI hand-off)`, '',
     `Generated ${new Date().toISOString()} by website-extraction from an authorized, read-only crawl of ${cfg.baseUrl}.`, '',
-    '> **How to use this file (for a developer or an AI coding assistant):** it is the single source of truth for rebuilding the web app as a React Native app that talks to the *same* HTTP APIs. ' +
-    'Build the navigation (section 3), the typed API client (section 4–5), then each screen (section 8). Every claim is tagged **[observed]** (seen in UI/network), **[inferred]** (derived – verify) or **[unverified]** (not knowable from a browser).');
+    '> **How to use this file (for a developer or an AI coding assistant):** it is the single, framework-neutral source of truth about this web application: routes, navigation, UI components, forms, tables, API contracts and behaviour. Use it to document, extend, test or rebuild the app in any stack (the HTTP APIs stay the same). ' +
+    'Start with the navigation (section 3), the API client and models (sections 4–5), then each screen (section 8). Machine-readable twin: `blueprint.json`. Every claim is tagged **[observed]** (seen in UI/network), **[inferred]** (derived – verify) or **[unverified]** (not knowable from a browser).');
 
   h('## 1. At a glance');
   L.push(...rows([['Metric', 'Value'], ['---', '---'], ['Routes/screens', String(bundles.length)], ['Screen types', Object.entries(typeCount).map(([k, v]) => `${k}: ${v}`).join(', ')], ['Forms (excl. search/filter)', String(forms.length)], ['Data tables', String(tables.length)], ['API endpoints', String(endpoints.length)], ['Metadata-driven screens', String(Object.values(insights.routes).filter((r) => r.rendering !== 'static-or-unknown').length)], ['Polling endpoints', String(insights.liveUpdates.polling.length)], ['WebSockets', String(insights.liveUpdates.websockets.length)], ['Route status', JSON.stringify(counts)], ['Screenshots', String(store.screenshotCount())]]));
@@ -77,9 +77,7 @@ export function buildBlueprint(inp: BlueprintInput): { markdown: string; json: o
   walk(null, 0);
   const navItems = bundles.filter((b) => /navigation|expanded-menu/.test(b.row.source));
   const drawer = (navItems.length ? navItems : bundles.filter((b) => b.row.depth <= 1)).slice(0, 60);
-  L.push('', 'Suggested structure: **Drawer** (primary menu items below) containing **native stacks**; tabs inside screens become top tabs.', '', '```tsx');
-  L.push("const Drawer = createDrawerNavigator();", 'const Stack = createNativeStackNavigator();', '',
-    'export const DRAWER_ITEMS = [', ...drawer.map((b) => `  { name: '${b.screenName.replace(/Screen$/, '')}', title: ${JSON.stringify(b.row.label || b.row.title || b.screenName)}, webPath: ${JSON.stringify(b.row.pathname)} },`), '];', '```');
+  L.push('', 'Primary menu items (use as the app shell navigation):', '', ...rows([['Menu label', 'Route', 'Screen'], ['---', '---', '---'], ...drawer.map((b) => [b.row.label || b.row.title || b.screenName, `\`${b.row.pathname}\``, b.screenName])]), '', 'Tabs found inside screens are sub-routes or tab panels of the owning screen.');
 
   h('## 4. API client');
   L.push(`Base URL (web): \`${cfg.baseUrl}\`. Endpoint paths below use \`{id}\`/\`{uuid}\` placeholders where the web app used identifiers.`, '',
@@ -129,7 +127,7 @@ export function buildBlueprint(inp: BlueprintInput): { markdown: string; json: o
       L.push(`### ${s.method} \`${s.endpoint.replace(/^\w+ /, '')}\` → \`${s.jsonPath}\` (${s.kind}, ${s.fieldCount} fields)`, `Used by: ${s.usedByRoutes.map((r) => byId.get(r)?.screenName ?? r).join(', ') || '—'}`, '');
       L.push(...rows([['name', 'label', 'type', 'required', 'options'], ['---', '---', '---', '---', '---'], ...s.fields.slice(0, 25).map((f) => [f.name, f.label ?? '', f.type ?? '', f.required === undefined ? '' : String(f.required), (f.options ?? []).slice(0, 6).join(', ')])]), '');
     }
-    L.push('**Mobile implementation:** fetch the definition endpoint, then render with a `DynamicForm` / `DynamicGrid` component that maps `type` → native input (text, number, date picker, select/lookup, checkbox) and honours `required`/`options`. Do **not** hard-code these fields.');
+    L.push('**Implementation:** fetch the definition endpoint, then render with a `DynamicForm` / `DynamicGrid` component that maps `type` → input (text, number, date picker, select/lookup, checkbox) and honours `required`/`options`. Do **not** hard-code these fields.');
   } else L.push('No definition payloads were detected. Either the screens are statically coded (fields are in the DOM only) or definitions arrive in a shape the detector does not recognise – inspect `api/response-samples/` manually. [unverified]');
   const dyn = Object.values(insights.routes).filter((r) => r.rendering !== 'static-or-unknown');
   if (dyn.length) L.push('', '**Screens affected:** ' + dyn.map((r) => `${byId.get(r.routeId)?.screenName} (${r.rendering})`).join(', '));
@@ -142,25 +140,25 @@ export function buildBlueprint(inp: BlueprintInput): { markdown: string; json: o
   L.push('', '**WebSocket / SSE [observed]**', ...(lu.websockets.length || lu.serverSentEvents.length ? [...lu.websockets.map((w) => `- WS \`${w.url}\``), ...lu.serverSentEvents.map((w) => `- SSE \`${w.url}\``)] : ['- none detected']));
   L.push('', '**Refetch after safe UI interactions [observed]** (search, sort, paging, tabs)');
   L.push(...(lu.interactionRefetch.length ? lu.interactionRefetch.slice(0, 40).map((x) => `- ${byId.get(x.routeId)?.screenName}: ${x.interaction} → ${x.endpoints.map((e) => '`' + e + '`').join(', ')}`) : ['- none']));
-  L.push('', '**Mobile implementation:** use TanStack Query: `refetchInterval` equal to the observed polling interval, `useFocusEffect` refetch on screen focus, pull-to-refresh, and `invalidateQueries(listKey)` after any create/update/delete. Add a WebSocket hook only if a socket was observed.', '', ...lu.notes.map((n) => `> ${n}`));
+  L.push('', '**Implementation:** poll at the observed interval (e.g. a query library `refetchInterval`), refetch on window focus, and invalidate the list query after any create/update/delete. Add a WebSocket/SSE subscription only if one was observed.', '', ...lu.notes.map((n) => `> ${n}`));
 
   h('## 8. Screen specifications');
   for (const b of bundles) {
     const ins = insights.routes[b.row.id];
     const es = endpoints.filter((e) => e.routes.includes(b.row.id));
     const shots = store.screenshotsFor(b.row.id);
-    const shot = shots.find((s) => s.viewport === 'mobile' && s.kind !== 'viewport') ?? shots.find((s) => s.viewport === 'desktop' && s.kind !== 'viewport') ?? shots[0];
+    const shot = shots.find((s) => s.viewport === 'desktop' && s.kind !== 'viewport') ?? shots.find((s) => s.kind !== 'viewport') ?? shots[0];
     L.push(`### 8.${bundles.indexOf(b) + 1} ${b.screenName}`, '', `- Web route: \`${b.row.pathname}${b.row.query}\` · type **${b.screenType}** · rendering **${ins?.rendering ?? 'n/a'}**`, `- Purpose [inferred]: ${purposeOf(b) || 'n/a'}`, `- Reached from: ${b.row.parent_id ? (byId.get(b.row.parent_id)?.screenName ?? b.row.parent_id) : 'entry point'} (${b.row.source}${b.row.label ? `: “${b.row.label}”` : ''})`);
     if (shot) L.push(`- Reference screenshot: \`routes/${b.row.id}/${shot.filename}\``);
     const secs = (b.dom?.headings ?? []).filter((x) => !chrome.has(x.text)).slice(0, 10);
     if (secs.length) L.push(`- Sections: ${secs.map((x) => x.text).join(' · ')}`);
-    const comps = (b.dom?.patterns ?? []).map((p) => `${p.type}×${p.count}→${componentMap[p.type]?.mobile ?? p.type}`);
+    const comps = (b.dom?.patterns ?? []).map((p) => `${p.type}×${p.count}→${componentMap[p.type]?.component ?? p.type}`);
     if (comps.length) L.push(`- Components: ${comps.join(', ')}`);
     for (const t of b.dom?.tables ?? []) {
       L.push('', `**Table “${t.caption || t.selector}”** – ${t.columnCount} columns, ${t.rowCount} rows seen`);
       const maps = ins?.columnMappings.filter((m) => m.table === (t.caption || t.selector)) ?? [];
       L.push(...rows([['Column', 'API field', 'Source endpoint'], ['---', '---', '---'], ...t.headers.filter(Boolean).map((hh) => { const m = maps.find((x) => x.column === hh); return [hh, m?.apiField ?? '?', m?.endpoint ? `\`${m.endpoint}\`` : '']; })]));
-      L.push('Mobile: card list; first 2–3 columns on the card, rest in detail view.');
+      L.push('Implement as a data table with these columns; keep sort/paging parameters from the API table.');
     }
     for (const f of b.forms.filter((x) => x.fields.length)) {
       L.push('', `**Form “${f.name}”** (${f.kind}${f.state && f.state !== 'initial' ? `, state ${f.state}` : ''}) – submit buttons: ${f.buttons.map((x) => x.label).join(' / ') || 'none'} (**not executed**)`);
@@ -182,7 +180,7 @@ export function buildBlueprint(inp: BlueprintInput): { markdown: string; json: o
   L.push('- Buttons matching Delete/Approve/Reject/Submit/Save/Pay/Logout etc. were **never clicked**; mutating network calls were aborted during interactions. All create/update/delete payloads and responses are therefore **[unverified]** – obtain API docs or test in a sandbox.', '- Role/permission differences, server-side validation, calculations and workflow/approval rules are not observable here.', '- Only routes reachable by the crawled account were captured; hidden menus for other roles are missing.', '- DOM structure ≠ original React components; rebuild components natively using section 8 and screenshots.', '- Screenshots/DOM/API samples may contain confidential business data – protect this export.');
 
   h('## 10. Suggested build order');
-  L.push('1. Project setup: Expo/React Native + TypeScript, React Navigation, TanStack Query, secure storage.', '2. Auth flow + API client (section 4) – confirm token mechanism first.', '3. Navigation shell (section 3).', '4. Shared components: `DynamicForm`, `DataCard`/list, `FilterSheet`, `ConfirmDialog`, states.', '5. Screens in order of API usage: list screens → detail → forms → hubs/dashboards.', '6. Refresh/polling behaviour (section 7).', '7. QA against screenshots and the web app side by side.');
+  L.push('1. Project setup in the chosen stack (routing, state/data-fetching, UI kit, auth storage).', '2. Auth flow + API client (section 4) – confirm the token/session mechanism first.', '3. Navigation shell (section 3).', '4. Shared components: `DynamicForm`, `DataTable`, `FilterPanel`, `ConfirmDialog`, loading/empty/error states.', '5. Screens in order of API usage: list screens → detail → forms → hubs/dashboards.', '6. Refresh/polling behaviour (section 7).', '7. QA against the screenshots and the live web app side by side.');
 
   const json = {
     project: cfg.projectName, baseUrl: cfg.baseUrl, generatedAt: new Date().toISOString(), auth: insights.authStyle,

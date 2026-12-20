@@ -98,9 +98,9 @@ describe('full extraction against mock app', () => {
     expect(new Set(svgs.map((s) => s.filename)).size).toBe(1);
   });
 
-  it('generates docs, mobile specification and a secret-free zip export', async () => {
+  it('generates docs, application specification and a secret-free zip export', async () => {
     const { files } = generateAll(env.cfg, ex.db, { mobile: true });
-    for (const f of ['mobile-app-specification', 'component-inventory', 'navigation-map', 'api-integration-map']) {
+    for (const f of ['application-specification', 'component-inventory', 'navigation-map', 'api-integration-map']) {
       expect(fs.existsSync(path.join(env.cfg.abs.exportDir, 'documentation', `${f}.md`))).toBe(true);
     }
     expect(files.some((f) => f.startsWith('documentation/screen-specifications/'))).toBe(true);
@@ -129,10 +129,13 @@ describe('full extraction against mock app', () => {
     const ins = JSON.parse(fs.readFileSync(path.join(root, 'insights.json'), 'utf8'));
     expect(ins.dynamicFieldSources.some((d: { endpoint: string; fieldCount: number }) => d.endpoint.includes('/api/meta/customer-form') && d.fieldCount === 3)).toBe(true);
     expect(ins.liveUpdates.polling.some((p: { endpoint: string }) => p.endpoint.includes('/api/notifications'))).toBe(true);
-    const md = fs.readFileSync(path.join(root, 'MOBILE_APP_BLUEPRINT.md'), 'utf8');
+    const md = fs.readFileSync(path.join(root, 'APP_BLUEPRINT.md'), 'utf8');
     expect(md).toContain('Route inventory');
     expect(md).toContain('/api/notifications');
     expect(md).not.toContain(TOKEN);
+    const ai = fs.readFileSync(path.join(root, 'AI_README.md'), 'utf8');
+    expect(ai).toContain('How to use it');
+    expect(ai).not.toContain(TOKEN);
     const bp = JSON.parse(fs.readFileSync(path.join(root, 'blueprint.json'), 'utf8'));
     expect(bp.screens.length).toBe(ex.db.routeCounts().done ?? bp.screens.length);
     expect(bp.endpoints.length).toBeGreaterThan(0);

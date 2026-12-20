@@ -114,7 +114,7 @@ async function renderTab(p) {
       <button class="btn" data-a="extract-fresh" data-k="${p.key}">Re-extract everything</button>
       <button class="btn" data-a="inspect" data-k="${p.key}">Check connection</button>
       ${p.siteType === 'authenticated' ? `<button class="btn" data-a="clear-login" data-k="${p.key}" ${p.sessionSaved ? '' : 'disabled'}>Forget saved login</button>` : ''}
-      ${p.siteType === 'authenticated' ? `<button class="btn" data-import="${p.key}">⬆ Import login session</button>` : ''}
+      ${p.siteType === 'authenticated' ? `<button class="btn primary" data-remote="${p.key}">🖥 Remote login</button><button class="btn" data-import="${p.key}">⬆ Import login session</button>` : ''}
       <button class="btn" data-archive="${p.key}" ${o.hasData ? '' : 'disabled'}>📦 Archive current data</button>
       <button class="btn danger" data-clear="${p.key}" ${o.hasData ? '' : 'disabled'}>🗑 Delete data</button></div></div>`);
   } else if (tab === 'archives') {
@@ -173,7 +173,7 @@ function editPanel(key) {
 
 /* ---- events */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-a],[data-open],[data-tab],[data-st],[data-rid],[data-addpanel],[data-editsite],[data-delsite],[data-editpanel],[data-archive],[data-clear],[data-delarc],[data-import]');
+  const t = e.target.closest('[data-a],[data-open],[data-tab],[data-st],[data-rid],[data-addpanel],[data-editsite],[data-delsite],[data-editpanel],[data-archive],[data-clear],[data-delarc],[data-import],[data-remote]');
   if (!t) return; const d = t.dataset;
   if (d.a) {
     let a = d.a, body = {};
@@ -185,6 +185,7 @@ document.addEventListener('click', (e) => {
   if (d.tab) { tab = d.tab; return renderDetail(); }
   if (d.st) { routeQ.status = d.st; routeQ.page = 1; return renderTab(findPanel(cur)); }
   if (d.rid) return openRoute(d.rid).catch((x) => toast(x.message, true));
+  if (d.remote) return remoteLogin(d.remote);
   if (d.import) {
     modal(`<h2>Import login session</h2><p class="mut">Log in on your own computer (run this tool locally, press “Connect / Login”), then upload <code>auth/storage-state.${esc(findPanel(d.import).project)}.json</code> here. It contains your session cookies — treat it like a password.</p><input type="file" id="sf" accept=".json,application/json"><div class="foot"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="ssv">Import</button></div>`);
     $('#ssv').onclick = () => run(async () => { const f = $('#sf').files[0]; if (!f) throw new Error('Choose the JSON file first'); const r = await api(`/api/targets/${d.import}/session`, 'POST', { state: await f.text() }); closeModal(); toast(`Imported ${r.cookies} cookies — press Start`); });
@@ -218,3 +219,71 @@ async function render() {
 let busy = false;
 async function refresh() { if (busy) return; busy = true; try { S = await api('/api/state'); if (!document.querySelector('.modal:not(.hidden)')) await render(); } catch (e) { /* offline */ } finally { busy = false; } }
 refresh(); setInterval(() => { if (view !== 'history') refresh(); }, 2000);
+
+/* ---- screenshot lightbox (slideshow) */
+(() => {
+  let items = [], idx = 0;
+  const lb = document.createElement('div'); lb.id = 'lb'; lb.className = 'lb hidden';
+  lb.innerHTML = '<button class="lb-x" aria-label="Close">×</button><button class="lb-n lb-prev" aria-label="Previous">‹</button><div class="lb-stage"><img alt=""><div class="lb-cap"></div></div><button class="lb-n lb-next" aria-label="Next">›</button>';
+  document.body.appendChild(lb);
+  const img = lb.querySelector('img'), cap = lb.querySelector('.lb-cap');
+  const show = (i) => { idx = (i + items.length) % items.length; const it = items[idx]; img.src = it.src; cap.textContent = `${idx + 1} / ${items.length}${it.cap ? ' · ' + it.cap : ''}`; };
+  const open = (i) => { lb.classList.remove('hidden'); show(i); };
+  const close = () => { lb.classList.add('hidden'); img.removeAttribute('src'); };
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('.shots figure a');
+    if (!a) return;
+    e.preventDefault(); e.stopPropagation();
+    const figs = [...a.closest('.shots').querySelectorAll('figure')];
+    items = figs.map((f) => ({ src: f.querySelector('a').getAttribute('href'), cap: f.querySelector('figcaption')?.textContent.trim() || '' }));
+    open(figs.indexOf(a.closest('figure')));
+  }, true);
+  lb.addEventListener('click', (e) => {
+    if (e.target.closest('.lb-prev')) show(idx - 1);
+    else if (e.target.closest('.lb-next')) show(idx + 1);
+    else if (!e.target.closest('img')) close();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (lb.classList.contains('hidden')) return;
+    if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') show(idx - 1); else if (e.key === 'ArrowRight') show(idx + 1);
+  });
+})();
+
+/* ---- remote login: drive the server's own browser from this page (works with any browser/device, no display on server needed) */
+async function remoteLogin(key) {
+  let alive = true, busy = false, vp = { width: 1280, height: 800 };
+  modal('<h2>Remote login</h2><p class="mut">This is the <b>server\'s</b> browser. Log in here (MFA/SSO are fine), then press “Save session”. Click on the page to focus it, then type normally.</p><div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn sm" id="rb">‹</button><button class="btn sm" id="rr">⟳</button><input id="ru" placeholder="https://… (press Enter)" style="flex:1"></div><div id="rbox" tabindex="0" style="outline:none;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#111;min-height:200px;position:relative"><img id="rimg" style="display:block;width:100%;user-select:none" draggable="false"><div id="rmsg" class="mut" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cbd5e1">Opening browser…</div></div><div class="foot"><button class="btn" id="rx">Close</button><button class="btn primary" id="rs">✔ I\'m logged in – Save session</button></div>');
+  const box = $('#rbox'), img = $('#rimg'), msg = $('#rmsg');
+  const send = (e) => api(`/api/targets/${key}/remote/event`, 'POST', e).catch((x) => toast(x.message, true));
+  const close = async () => { alive = false; await api(`/api/targets/${key}/remote/stop`, 'POST', {}).catch(() => undefined); closeModal(); };
+  $('#rx').onclick = close;
+  try { vp = await api(`/api/targets/${key}/remote/start`, 'POST', {}); } catch (e) { toast(e.message, true); closeModal(); return; }
+  const pos = (e) => { const r = img.getBoundingClientRect(); return { x: Math.round((e.clientX - r.left) * vp.width / r.width), y: Math.round((e.clientY - r.top) * vp.height / r.height) }; };
+  box.addEventListener('click', (e) => { box.focus(); send({ type: 'click', ...pos(e) }); });
+  box.addEventListener('dblclick', (e) => send({ type: 'click', dbl: true, ...pos(e) }));
+  box.addEventListener('wheel', (e) => { e.preventDefault(); send({ type: 'wheel', dy: e.deltaY, ...pos(e) }); }, { passive: false });
+  box.addEventListener('paste', (e) => { e.preventDefault(); send({ type: 'text', text: e.clipboardData.getData('text') }); });
+  box.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'v') return; }
+    e.preventDefault();
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) return void send({ type: 'text', text: e.key });
+    const map = { ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', Enter: 'Enter', Backspace: 'Backspace', Tab: 'Tab', Escape: 'Escape', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown' };
+    if (map[e.key]) send({ type: 'key', key: (e.shiftKey && e.key === 'Tab' ? 'Shift+Tab' : map[e.key]) });
+  });
+  $('#rb').onclick = () => send({ type: 'back' }); $('#rr').onclick = () => send({ type: 'reload' });
+  $('#ru').onkeydown = (e) => { if (e.key === 'Enter') send({ type: 'goto', url: e.target.value }); };
+  $('#rs').onclick = async () => { try { const r = await api(`/api/targets/${key}/remote/save`, 'POST', {}); alive = false; closeModal(); toast(`Session saved (${r.cookies} cookies). Now press Start / Resume.`); if (typeof refresh === 'function') refresh(); } catch (e) { toast(e.message, true); } };
+  while (alive) {
+    if (!busy) {
+      busy = true;
+      try {
+        const r = await fetch(`/api/targets/${key}/remote/frame?_=${Date.now()}`);
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        const u = r.headers.get('x-url'); if (u && document.activeElement !== $('#ru')) $('#ru').value = decodeURIComponent(u);
+        const old = img.src; img.src = URL.createObjectURL(await r.blob()); if (old.startsWith('blob:')) URL.revokeObjectURL(old); msg.style.display = 'none';
+      } catch (e) { if (alive) { msg.style.display = 'flex'; msg.textContent = e.message; } }
+      busy = false;
+    }
+    await new Promise((ok) => setTimeout(ok, 350));
+  }
+}

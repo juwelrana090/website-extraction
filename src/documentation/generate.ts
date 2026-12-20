@@ -9,30 +9,30 @@ import { analyze } from '../analysis/insights';
 import { buildGraphqlCatalog } from '../analysis/graphql';
 import { buildBlueprint } from './blueprint';
 
-const COMPONENT_MAP: Record<string, { mobile: string; note: string }> = {
-  header: { mobile: 'AppHeader (stack header)', note: 'Title + back button + overflow actions; collapse user/profile menu into a header menu.' },
-  sidebar: { mobile: 'NavigationDrawer', note: 'Slide-in drawer (react-navigation Drawer) mirroring the sidebar hierarchy with expandable groups.' },
-  navigation: { mobile: 'NavigationDrawer / TabBar', note: 'Primary destinations → bottom tabs (max 5) or drawer; the rest inside the drawer.' },
-  card: { mobile: 'DashboardCard / ListCard', note: 'Full-width cards stacked vertically; two-column grid only for small KPI cards.' },
-  table: { mobile: 'MobileList (card per row) + detail view', note: 'Do not render the table as-is. Show the 2–3 most important columns per card; move the rest into an expandable section or detail screen.' },
-  form: { mobile: 'FormScreen with FormField components', note: 'Single column, sticky primary action, native keyboards per input type, inline validation.' },
-  button: { mobile: 'Button / IconButton / FAB', note: 'Primary action as bottom-fixed button or FAB; secondary actions in overflow menu.' },
-  dialog: { mobile: 'Modal / BottomSheet', note: 'Short confirmations → modal; forms/filters → bottom sheet or full-screen modal.' },
-  tabs: { mobile: 'TabNavigation (top tabs / segmented control)', note: 'Scrollable top tabs; each tab is its own lazy-loaded route.' },
-  dropdown: { mobile: 'Picker / ActionSheet / SearchableSelect', note: 'Native picker for short lists, searchable full-screen select for long lists.' },
-  pagination: { mobile: 'InfiniteScroll footer / Pagination', note: 'FlatList onEndReached with the same page/pageSize parameters as the web API.' },
-  breadcrumb: { mobile: 'Stack back navigation', note: 'Replace breadcrumbs with header back button and subtitle.' },
-  search: { mobile: 'SearchInput', note: 'Header search bar or collapsible search with debounce.' },
-  datepicker: { mobile: 'DatePicker (native)', note: 'Use platform date picker; keep the same date format on the API.' },
-  'rich-text-editor': { mobile: 'RichTextEditor (WebView-based)', note: 'CKEditor/Quill have no RN equivalent; use a WebView editor or restrict to plain text + formatting toolbar.' },
-  chart: { mobile: 'Chart (victory-native / react-native-svg)', note: 'Re-layout for portrait; allow horizontal scroll for wide series.' },
+const COMPONENT_MAP: Record<string, { component: string; note: string }> = {
+  header: { component: 'AppHeader', note: 'Page title, breadcrumbs/back link, global actions and user/profile menu.' },
+  sidebar: { component: 'SidebarNav', note: 'Hierarchical primary navigation; groups expand/collapse; highlight the active route.' },
+  navigation: { component: 'NavMenu', note: 'Primary destinations; keep the same hierarchy and labels as observed.' },
+  card: { component: 'Card / StatCard', note: 'Summary or KPI block with title, value and optional action link.' },
+  table: { component: 'DataTable', note: 'Columns, sorting, paging and row actions as listed in the screen spec; preserve every data field.' },
+  form: { component: 'Form + FormField', note: 'Labelled inputs with the observed types, required flags, options and validation; primary submit action.' },
+  button: { component: 'Button / IconButton', note: 'Primary / secondary / destructive variants; destructive actions need confirmation.' },
+  dialog: { component: 'Modal / ConfirmDialog', note: 'Short confirmations and secondary forms; focus trap and Esc to close.' },
+  tabs: { component: 'Tabs', note: 'Each tab maps to its own sub-route or panel; keep tab order and labels.' },
+  dropdown: { component: 'Select / Combobox', note: 'Searchable select for long option lists; options may come from a lookup API.' },
+  pagination: { component: 'Pagination', note: 'Use the same page/pageSize (or cursor) parameters as the observed API.' },
+  breadcrumb: { component: 'Breadcrumb', note: 'Reflect the route hierarchy shown in the navigation map.' },
+  search: { component: 'SearchInput', note: 'Debounced search wired to the list endpoint query parameter.' },
+  datepicker: { component: 'DatePicker', note: 'Keep the observed date format on the API boundary.' },
+  'rich-text-editor': { component: 'RichTextEditor', note: 'WYSIWYG editor (e.g. CKEditor/Quill/TipTap); store the same HTML/markdown the web app sends.' },
+  chart: { component: 'Chart', note: 'Line/bar/pie chart fed by the observed summary endpoint; make axes and legends configurable.' },
 };
 
 const rel = (from: string, to: string) => path.relative(from, to).replace(/\\/g, '/');
 
-export interface GenerateOptions { mobile?: boolean }
+export interface GenerateOptions { mobile?: boolean /* legacy flag name: generate the full documentation set */ }
 
-/** Regenerate every derived artefact (manifest, API docs, workflows, documentation, mobile specification). */
+/** Regenerate every derived artefact (manifest, API docs, workflows, documentation, application specification). */
 export function generateAll(cfg: ResolvedConfig, store: Store, _opts: GenerateOptions = {}): { files: string[] } {
   const root = cfg.abs.exportDir;
   const docDir = path.join(root, 'documentation');
@@ -68,7 +68,7 @@ export function generateAll(cfg: ResolvedConfig, store: Store, _opts: GenerateOp
       httpStatus: b.row.http_status, status: b.row.status, error: b.row.error, redirectedTo: b.row.redirected_to,
       screenshots: store.screenshotsFor(b.row.id).map((s) => `routes/${b.row.id}/${s.filename}`),
       dom: b.dom ? `routes/${b.row.id}/dom.json` : null, apiRequests: `routes/${b.row.id}/api-requests.json`, interactions: `routes/${b.row.id}/interactions.json`,
-      screenType: b.screenType, mobileScreen: b.screenName,
+      screenType: b.screenType, screenName: b.screenName,
     })),
   });
   const tree = (parent: string | null): any[] => bundles.filter((b) => b.row.parent_id === parent && b.row.id !== parent).map((b) => ({ id: b.row.id, url: b.row.url, label: b.row.label || b.row.title, children: tree(b.row.id) }));
@@ -102,14 +102,15 @@ export function generateAll(cfg: ResolvedConfig, store: Store, _opts: GenerateOp
   out('documentation/navigation-map.md', navigationMap(bundles, cfg));
   out('documentation/component-inventory.md', componentInventory(bundles));
   out('documentation/api-integration-map.md', apiIntegration(bundles, endpoints));
-  out('documentation/mobile-app-specification.md', mobileSpec(cfg, bundles, endpoints, store));
+  out('documentation/application-specification.md', appSpec(cfg, bundles, endpoints, store));
   for (const b of bundles) out(`documentation/screen-specifications/${b.row.id}.md`, screenSpec(b, endpoints, store));
   out('documentation/screen-specifications/README.md', `# Screen specifications\n\n${bundles.map((b) => `- [${b.screenName}](${b.row.id}.md) – \`${b.row.pathname}\` (${b.screenType})`).join('\n')}\n`);
   void docDir;
   const bp = buildBlueprint({ cfg, store, bundles, endpoints, insights, gql, componentMap: COMPONENT_MAP });
-  out('MOBILE_APP_BLUEPRINT.md', bp.markdown);
+  out('AI_README.md', aiReadme(cfg, bundles, endpoints, counts, store.screenshotCount()));
+  out('APP_BLUEPRINT.md', bp.markdown);
   out('blueprint.json', bp.json);
-  out('documentation/MOBILE_APP_BLUEPRINT.md', bp.markdown);
+  out('documentation/APP_BLUEPRINT.md', bp.markdown);
 
   return { files };
 }
@@ -258,12 +259,12 @@ function navigationMap(bundles: RouteBundle[], cfg: ResolvedConfig): string {
 function componentInventory(bundles: RouteBundle[]): string {
   const agg = new Map<string, Set<string>>();
   for (const b of bundles) for (const p of b.dom?.patterns ?? []) (agg.get(p.type) ?? agg.set(p.type, new Set()).get(p.type)!).add(b.screenName);
-  const L = ['# Mobile component inventory', '', '| Web pattern | Mobile component | Used on screens | Guidance |', '|---|---|---|---|'];
+  const L = ['# UI component inventory', '', '| Observed pattern | Suggested component | Used on screens | Guidance |', '|---|---|---|---|'];
   for (const [t, screens] of [...agg.entries()].sort((a, b) => b[1].size - a[1].size)) {
-    const m = COMPONENT_MAP[t] ?? { mobile: pascal(t), note: '' };
-    L.push(`| ${t} | **${m.mobile}** | ${[...screens].slice(0, 6).join(', ')}${screens.size > 6 ? ` +${screens.size - 6}` : ''} | ${m.note} |`);
+    const m = COMPONENT_MAP[t] ?? { component: pascal(t), note: '' };
+    L.push(`| ${t} | **${m.component}** | ${[...screens].slice(0, 6).join(', ')}${screens.size > 6 ? ` +${screens.size - 6}` : ''} | ${m.note} |`);
   }
-  L.push('', '## Additional shared components to build', '- `AppHeader`, `NavigationDrawer`, `FormField` (text/select/date/checkbox with validation), `DataCard`, `FilterBottomSheet`, `ConfirmDialog`, `EmptyState`, `ErrorState`, `LoadingSkeleton`.');
+  L.push('', '## Additional shared components to build', '- `AppHeader`, `SidebarNav`, `FormField` (text/select/date/checkbox with validation), `DataTable`, `FilterPanel`, `ConfirmDialog`, `EmptyState`, `ErrorState`, `LoadingSkeleton`.');
   return L.join('\n') + '\n';
 }
 
@@ -281,12 +282,12 @@ function apiIntegration(bundles: RouteBundle[], endpoints: EndpointRecord[]): st
 }
 
 const LAYOUT: Record<ScreenType, { title: string; layout: string[] }> = {
-  list: { title: 'List / data screen', layout: ['Header with title + search icon', 'Filter button → bottom sheet', 'FlatList of cards (2–3 key columns each), pull-to-refresh', 'Infinite scroll in place of pagination', 'Tap card → detail screen (remaining columns)'] },
-  form: { title: 'Form screen', layout: ['ScrollView + KeyboardAvoidingView, single column', 'Group fields into collapsible sections / stepper if the web form has steps', 'Native pickers for select/date; sticky primary action at bottom', 'Inline validation under each field'] },
-  dashboard: { title: 'Dashboard', layout: ['Horizontal KPI cards row', 'Vertical stack of chart/summary cards', 'Pull-to-refresh'] },
-  hub: { title: 'Hub / menu screen', layout: ['SectionList: one section per web card/heading', 'Each link rendered as a list row with chevron (grid if icons exist)'] },
-  detail: { title: 'Content / detail screen', layout: ['Scrollable stack of sections', 'Actions in header overflow menu or bottom bar'] },
-  auth: { title: 'Authentication screen', layout: ['Centered form; secure text entry; biometric option (native)'] },
+  list: { title: 'List / data screen', layout: ['Page header with title and primary action (e.g. Add)', 'Search + filter bar above the table', 'Data table with the observed columns, sorting and row actions', 'Pagination using the same paging parameters as the API', 'Row click → detail/edit screen'] },
+  form: { title: 'Form screen', layout: ['Single form, fields grouped into sections (or steps if the original has steps)', 'Field types, required flags and options exactly as listed in Forms', 'Primary submit + cancel actions; inline validation under each field'] },
+  dashboard: { title: 'Dashboard', layout: ['Row of KPI/stat cards', 'Chart and summary widgets below', 'Auto-refresh at the observed polling interval, if any'] },
+  hub: { title: 'Hub / menu screen', layout: ['Sections matching the original headings', 'Each link rendered as a card or list row'] },
+  detail: { title: 'Content / detail screen', layout: ['Sections stacked in the observed order', 'Actions in the page header'] },
+  auth: { title: 'Authentication screen', layout: ['Centered login form; password field masked', 'Error state for invalid credentials; redirect back to the requested page after login'] },
 };
 
 function screenSpec(b: RouteBundle, endpoints: EndpointRecord[], store: Store): string {
@@ -302,11 +303,11 @@ function screenSpec(b: RouteBundle, endpoints: EndpointRecord[], store: Store): 
   for (const s of shots) { if (seen.has(s.filename)) continue; seen.add(s.filename); L.push(`- ${s.viewport} · ${s.state} · ${s.kind}: ![${s.filename}](${toRoot}routes/${b.row.id}/${s.filename})`); }
   if (!shots.length) L.push('- (no screenshots captured)');
   L.push('', '## UI components (observed on web)');
-  L.push(b.dom?.patterns.length ? b.dom.patterns.map((p) => `- ${p.type} ×${p.count} → mobile: **${COMPONENT_MAP[p.type]?.mobile ?? p.type}**`).join('\n') : '- n/a');
-  L.push('', '## Layout structure (recommended for mobile)', ...lay.layout.map((x) => `1. ${x}`));
+  L.push(b.dom?.patterns.length ? b.dom.patterns.map((p) => `- ${p.type} ×${p.count} → suggested: **${COMPONENT_MAP[p.type]?.component ?? p.type}**`).join('\n') : '- n/a');
+  L.push('', '## Layout structure (recommended)', ...lay.layout.map((x) => `1. ${x}`));
   if (b.dom?.tables.length) {
-    L.push('', '## Data tables → mobile lists');
-    for (const t of b.dom.tables) L.push(`- Columns (${t.columnCount}): ${t.headers.filter(Boolean).join(' · ') || 'n/a'}. Recommendation: show first 2–3 columns on the card, keep the rest in the detail screen; **preserve all data fields**.`);
+    L.push('', '## Data tables');
+    for (const t of b.dom.tables) L.push(`- Columns (${t.columnCount}): ${t.headers.filter(Boolean).join(' · ') || 'n/a'}. Reproduce every column; **preserve all data fields**.`);
   }
   if (b.forms.length) {
     L.push('', '## Forms');
@@ -316,36 +317,74 @@ function screenSpec(b: RouteBundle, endpoints: EndpointRecord[], store: Store): 
   L.push('', '## Navigation behaviour', `- Outgoing links discovered: ${b.route?.links?.discovered ?? 0}`, ...(b.interactions.filter((i) => i.resultingState.urlChanged).map((i) => `- “${i.element.name}” → ${i.resultingState.url}`)));
   L.push('', '## User interactions (observed, safe subset)', ...(b.interactions.length ? b.interactions.map((i) => `- ${i.kind}: “${i.element.name}” → ${i.status === 'executed' ? (i.resultingState.dialog ? `opens ${i.resultingState.dialog.role || 'dialog'} “${i.resultingState.dialog.title}”` : i.resultingState.uiChanged ? 'content changes in place' : 'no visible change') : i.status}`) : ['- none']));
   if (b.blocked.length) L.push('', '## Actions present but NOT executed', ...b.blocked.map((c) => `- “${c.name}” – requires confirmation flow design; behaviour unverified`));
-  L.push('', '## States', '- **Loading:** skeleton/spinner while the API calls above resolve.', `- **Empty:** ${b.screenType === 'list' ? 'show EmptyState with the search/filter reset action' : 'n/a'} (empty state itself not observed unless data was absent).`, '- **Error:** inline retry banner; 401 → re-authentication; other failures → toast + retry.', '', '## Mobile adaptation requirements', ...lay.layout.map((x) => `- ${x}`));
+  L.push('', '## States', '- **Loading:** skeleton/spinner while the API calls above resolve.', `- **Empty:** ${b.screenType === 'list' ? 'show an empty state with a search/filter reset action' : 'n/a'} (empty state itself not observed unless data was absent).`, '- **Error:** inline retry banner; 401 → re-authentication; other failures → toast + retry.', '', '## Implementation requirements', ...lay.layout.map((x) => `- ${x}`));
   if (b.route?.uiSignals?.length) L.push('', `_Web UI signals: ${b.route.uiSignals.join(', ')}_`);
   return L.join('\n') + '\n';
 }
 
-function mobileSpec(cfg: ResolvedConfig, bundles: RouteBundle[], endpoints: EndpointRecord[], store: Store): string {
-  const L = [`# Mobile application specification – ${cfg.projectName}`, '', `Generated ${new Date().toISOString()} from **${bundles.length}** routes, **${endpoints.length}** API endpoints and **${store.screenshotCount()}** screenshots.`, '', '> Observed facts are marked as such; anything about backend-only behaviour is **unverified** and must be confirmed with API/back-end documentation.', ''];
-  L.push('## A. Route → screen mapping', '', '| Web route | Mobile screen | Type | Spec |', '|---|---|---|---|');
+function appSpec(cfg: ResolvedConfig, bundles: RouteBundle[], endpoints: EndpointRecord[], store: Store): string {
+  const L = [`# Application specification – ${cfg.projectName}`, '', `Generated ${new Date().toISOString()} from **${bundles.length}** routes, **${endpoints.length}** API endpoints and **${store.screenshotCount()}** screenshots.`, '', '> Observed facts are marked as such; anything about backend-only behaviour is **unverified** and must be confirmed with API/back-end documentation.', ''];
+  L.push('## A. Route → screen mapping', '', '| Route | Screen | Type | Spec |', '|---|---|---|---|');
   for (const b of bundles) L.push(`| \`${b.row.pathname}${b.row.query}\` | ${b.screenName} | ${b.screenType} | [spec](screen-specifications/${b.row.id}.md) |`);
 
-  L.push('', '## B. Screen specifications', '', 'One document per screen in `screen-specifications/` (UI components, layout, data & API dependencies, navigation, interactions, loading/empty/error states, mobile adaptation, screenshots).');
+  L.push('', '## B. Screen specifications', '', 'One document per screen in `screen-specifications/` (UI components, layout, data & API dependencies, navigation, interactions, loading/empty/error states, implementation requirements, screenshots).');
   const typeCounts = bundles.reduce<Record<string, number>>((a, b) => ((a[b.screenType] = (a[b.screenType] ?? 0) + 1), a), {});
   L.push('', 'Screen-type distribution: ' + Object.entries(typeCounts).map(([k, v]) => `${k}: ${v}`).join(', '));
 
   L.push('', '## C. Component inventory', '', 'See [component-inventory.md](component-inventory.md).');
   L.push('', '## D. API integration', '', 'See [api-integration-map.md](api-integration-map.md) and [api-documentation.md](api-documentation.md).');
 
-  L.push('', '## E. Suggested React Navigation structure', '');
+  L.push('', '## E. Navigation structure', '');
   const navItems = bundles.filter((b) => /navigation|expanded-menu/.test(b.row.source));
-  const drawer = (navItems.length ? navItems : bundles.filter((b) => b.row.depth <= 1)).slice(0, 40);
-  const stackRest = bundles.filter((b) => !drawer.includes(b));
-  L.push('```tsx', "import { createDrawerNavigator } from '@react-navigation/drawer';", "import { createNativeStackNavigator } from '@react-navigation/native-stack';", '',
-    'export type RootStackParamList = {', ...bundles.slice(0, 200).map((b) => `  ${b.screenName.replace(/Screen$/, '')}: undefined; // ${b.row.pathname}`), '};', '',
-    'const Drawer = createDrawerNavigator();', 'const Stack = createNativeStackNavigator<RootStackParamList>();', '',
-    'function Main() {', '  return (', '    <Drawer.Navigator>', ...drawer.map((b) => `      <Drawer.Screen name="${b.screenName.replace(/Screen$/, '')}" component={${b.screenName}} options={{ title: ${JSON.stringify(b.row.label || b.row.title || b.screenName)} }} />`), '    </Drawer.Navigator>', '  );', '}', '',
-    'export function RootNavigator() {', '  return (', '    <Stack.Navigator>', '      <Stack.Screen name="Main" component={Main} options={{ headerShown: false }} />', ...stackRest.slice(0, 150).map((b) => `      <Stack.Screen name="${b.screenName.replace(/Screen$/, '')}" component={${b.screenName}} />`), '    </Stack.Navigator>', '  );', '}', '```');
-  L.push('', 'Tabs found inside screens should become top-tab navigators nested in the owning screen.');
+  const primary = (navItems.length ? navItems : bundles.filter((b) => b.row.depth <= 1)).slice(0, 60);
+  L.push('Primary menu items (framework-neutral):', '', '| Menu label | Route | Screen |', '|---|---|---|', ...primary.map((b) => `| ${b.row.label || b.row.title || b.screenName} | \`${b.row.pathname}\` | ${b.screenName} |`));
+  L.push('', 'Tabs found inside screens should become sub-routes or tab panels of the owning screen.');
 
-  L.push('', '## F. Functional requirements', '', `- Authentication: web uses an authenticated session (admin role observed). Mobile needs login (+MFA/SSO handling) and secure token storage – **verify the auth API with the backend team**.`, '- Observable workflows: see `workflows/business-workflows.json` and [business-logic.md](business-logic.md).', `- Forms catalogued: ${bundles.reduce((n, b) => n + b.forms.length, 0)}; controls intentionally not exercised: ${bundles.reduce((n, b) => n + b.blocked.length, 0)}.`);
-  L.push('', '## G. UI reference', '', 'Each screen spec links to its desktop/tablet/mobile screenshots under `routes/<route-id>/`.');
+  L.push('', '## F. Functional requirements', '', `- Authentication: web uses an authenticated session (admin role observed). A rebuild needs the same login flow (+MFA/SSO handling) and secure session/token storage – **verify the auth API with the backend team**.`, '- Observable workflows: see `workflows/business-workflows.json` and [business-logic.md](business-logic.md).', `- Forms catalogued: ${bundles.reduce((n, b) => n + b.forms.length, 0)}; controls intentionally not exercised: ${bundles.reduce((n, b) => n + b.blocked.length, 0)}.`);
+  L.push('', '## G. UI reference', '', 'Each screen spec links to its screenshots (desktop; tablet/mobile when captured) under `routes/<route-id>/`.');
   L.push('', '## Known limitations', '- Only routes reachable with the authenticated admin account were observed.', '- DOM analysis does not reveal original React components or source code.', '- Server-side business rules are unverified; use API documentation / backend access to complete them.');
   return L.join('\n') + '\n';
+}
+
+/** Single entry point for an AI assistant: what this package is, how to read it, and the rules to follow. */
+function aiReadme(cfg: ResolvedConfig, bundles: RouteBundle[], endpoints: EndpointRecord[], counts: Record<string, number>, shots: number): string {
+  const nav = bundles.filter((b) => /navigation|expanded-menu/.test(b.row.source));
+  const menu = (nav.length ? nav : bundles.filter((b) => b.row.depth <= 1)).slice(0, 80);
+  const L = [
+    `# AI README – ${cfg.projectName}`, '',
+    `Generated ${new Date().toISOString()} from a read-only crawl of ${cfg.baseUrl}. **Read this file first**, then do the task the user gives you.`, '',
+    '## What this package is',
+    `A machine-and-human readable snapshot of the web application at ${cfg.baseUrl}: **${bundles.length}** pages (${counts.done ?? 0} fully extracted, ${counts.skipped ?? 0} skipped, ${counts.failed ?? 0} failed), **${endpoints.length}** API endpoints and **${shots}** screenshots. ` +
+    'It describes what the application looks like and how it behaves so you can document, extend, test or recreate it in any technology the user asks for. It is **not** source code of the app.', '',
+    '## How to use it (follow this order)',
+    '1. Read `APP_BLUEPRINT.md` – the complete overview: navigation, API catalog, data models, dynamic fields, live updates, and a spec for every screen.',
+    '2. For the menu / feature list: section 3 (Navigation) and section 2 (Route inventory) of the blueprint, or `documentation/navigation-map.md`.',
+    '3. For one specific page: `documentation/screen-specifications/<route-id>.md` (route ids are in the blueprint route table) and the screenshots in `routes/<route-id>/`.',
+    '4. For API work: `api/endpoints.json`, `api/graphql-operations.json`, `documentation/api-integration-map.md`; real sample responses are in `api/response-samples/` when present.',
+    '5. For structured/programmatic use: `blueprint.json`, `route-manifest.json`, `sitemap.json`, `workflows/*.json`.',
+    '6. Do what the user asks. If the user did not name a target stack, ask once; otherwise stay framework-neutral.', '',
+    '## Folder map',
+    '| Path | Contents |', '|---|---|',
+    '| `AI_README.md` | this file |', '| `APP_BLUEPRINT.md` / `blueprint.json` | full overview (readable / structured) |',
+    '| `documentation/` | route catalog, navigation map, UI components, component inventory, API docs, business logic, `application-specification.md`, `screen-specifications/` |',
+    '| `routes/<route-id>/` | per-page data: screenshots, DOM summary, forms, interactions |', '| `api/` | endpoint catalog, GraphQL operations, response samples |',
+    '| `workflows/` | navigation graph, safe interactions, inferred business workflows |', '| `assets/` | asset manifest (and downloaded assets if enabled) |',
+    '| `insights.json` | derived findings: auth style, dynamic fields, polling, column→API mappings |', '',
+    '## Conventions',
+    '- Claims are tagged **[observed]** (seen in UI/network), **[inferred]** (derived – verify) or **[unverified]** (not knowable from a browser). Never present [inferred]/[unverified] items as facts.',
+    '- Placeholders like `{id}` / `{uuid}` stand for identifiers; route ids (8-char strings) are stable keys across files.',
+    '- All values in the package are redacted: no passwords, tokens or session cookies exist here and you must never ask for or invent them.', '',
+    '## Safety and limits',
+    '- The crawl was read-only: destructive buttons (delete/approve/submit/pay/logout…), impersonation links and logout URLs were **never** executed. Their outcomes are unknown.',
+    '- Server-side rules (validation, permissions, calculations) are not visible; say so instead of guessing.',
+    '- Only pages reachable by the crawled account were captured; other roles may see other menus.',
+    '- The skipped/failed pages are listed in `route-manifest.json`; do not assume they do not exist.', '',
+    '## Top-level menu (observed)', '', '| Menu label | Route |', '|---|---|',
+    ...menu.map((b) => `| ${(b.row.label || b.row.title || b.screenName).replace(/\|/g, '/')} | \`${b.row.pathname}\` |`), '',
+    '## When answering the user',
+    '- Cite the file you took each fact from (e.g. `documentation/screen-specifications/ab12cd34.md`).',
+    '- Prefer the exact labels, field names and endpoint paths found here over invented ones.',
+    '- If the package lacks what is needed, list what is missing and suggest re-crawling that page (e.g. after logging in again) instead of guessing.', '',
+  ];
+  return L.join('\n');
 }

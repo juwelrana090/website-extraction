@@ -5,6 +5,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { loadConfig, loadDotEnv, parseSiteType, type ResolvedConfig } from '../config';
 import { Store, type RouteRow } from '../storage/db';
+import { RemoteLoginManager } from './remoteLogin';
 import {
   allTargets, cleanBaseUrl, loadRegistry, parseStartPath, saveRegistry, slug, targetEnv, targetOf, uniqueId,
   type Panel, type Registry, type Site, type Target,
@@ -132,7 +133,7 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
       job: job ? { running, step: job.current.name, label: job.label, startedAt: job.startedAt, elapsed: Math.round(((running ? Date.now() : job.started) - job.started) / 1000), exitCode: job.exitCode, queued: job.remaining.map((s) => s.name) } : null,
       lastRun: last ? { endedAt: last.endedAt, exitCode: last.exitCode, label: last.label } : null,
       outputs: {
-        blueprint: fs.existsSync(path.join(p.exportDir, 'MOBILE_APP_BLUEPRINT.md')), blueprintUrl: `/files/${t.project}/MOBILE_APP_BLUEPRINT.md`,
+        blueprint: fs.existsSync(path.join(p.exportDir, 'APP_BLUEPRINT.md')), blueprintUrl: `/files/${t.project}/APP_BLUEPRINT.md`,
         zip: fs.existsSync(p.zip), zipUrl: `/files/${t.project}.zip`, hasData: fs.existsSync(p.exportDir) || fs.existsSync(p.db),
       },
       archives: archiveCount(p.archiveDir),
@@ -273,6 +274,8 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
     try { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); n += e.isDirectory() ? dirSize(f) : fs.statSync(f).size; } } catch { /* ignore */ }
     return n;
   };
+  const remote = new RemoteLoginManager();
+  const wrap2 = async <T>(fn: () => Promise<T>): Promise<T> => { try { return await fn(); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, (e as Error).message); } };
   const assertIdle = (t: Target) => { const j = jobs.get(t.key); if (j && j.exitCode === null) throw new HttpError(409, 'Stop the running job first'); };
 
   function archive(t: Target): { id: string } {
@@ -518,6 +521,19 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
           statsCache.delete(t.key);
           return json(res, 200, { ok: true, cookies: st.cookies.length });
         }
+        if (what === 'remote') {
+          if (arg === 'frame' && method === 'GET') {
+            const f = await remote.frame(t.key);
+            res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-url': encodeURIComponent(f.url) });
+            return void res.end(f.jpeg);
+          }
+          if (method !== 'POST') throw new HttpError(405, 'POST required');
+          if (arg === 'start') { assertIdle(t); if (t.panel.siteType === 'public') throw new HttpError(400, 'Public panel – no login needed'); return json(res, 200, { ok: true, ...(await wrap2(() => remote.start(t.key, pathsOf(t).cfg))) }); }
+          if (arg === 'event') { const eb = await readBody(req); await wrap2(() => remote.event(t.key, eb)); return json(res, 200, { ok: true }); }
+          if (arg === 'save') { const r = await wrap2(() => remote.save(t.key, pathsOf(t).storage)); statsCache.delete(t.key); return json(res, 200, { ok: true, ...r }); }
+          if (arg === 'stop') { await remote.stop(t.key); return json(res, 200, { ok: true }); }
+          throw new HttpError(404, 'not found');
+        }
         if (what === 'archive' && method === 'POST') return json(res, 200, { ok: true, ...archive(t) });
         if (what === 'archives' && method === 'GET') return json(res, 200, listArchives(t));
         if (what === 'archives' && method === 'DELETE' && arg) {
@@ -534,7 +550,7 @@ export function createDashboard(root: string, opts: { port?: number; cliPath?: s
     }
   });
 
-  const shutdown = () => { for (const j of jobs.values()) if (j.exitCode === null) j.proc?.kill('SIGINT'); };
+  const shutdown = () => { void remote.stopAll(); for (const j of jobs.values()) if (j.exitCode === null) j.proc?.kill('SIGINT'); };
   return { server, port, shutdown, jobs };
 }
 
